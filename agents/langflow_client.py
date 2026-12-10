@@ -51,6 +51,11 @@ class LangflowClient:
             timeout=120
         )
 
+        if not response.ok:
+            print("\n--- Langflow API Error ---")
+            print("Status code:", response.status_code)
+            print("Response:", response.text)
+
         response.raise_for_status()
 
         result = response.json()
