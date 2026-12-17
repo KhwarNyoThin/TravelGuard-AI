@@ -5,8 +5,12 @@ from pydantic import BaseModel, Field
 
 from schemas.travel_request import TravelRequest
 
-from pydantic import BaseModel, Field, field_validator
-
+from pydantic import (
+    BaseModel,
+    Field,
+    field_validator,
+    model_validator
+)
 
 class DisruptionRequest(BaseModel):
 
@@ -51,3 +55,61 @@ class CoordinatorResponse(BaseModel):
             return ""
 
         return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_travel_request(cls, data):
+
+        if not isinstance(data, dict):
+            return data
+
+        if data.get("intent") != "plan_trip":
+            data["travel_request"] = None
+
+            return data
+
+        request = data.get("travel_request") or {}
+
+        required_fields = [
+            "destination",
+            "start_date",
+            "end_date",
+            "number_of_travelers",
+            "budget",
+            "currency"
+        ]
+
+        missing_fields = [
+            field
+            for field in required_fields
+            if request.get(field) is None
+            or request.get(field) == ""
+        ]
+
+        if missing_fields:
+
+            field_labels = {
+                "destination": "destination",
+                "start_date": "start date",
+                "end_date": "end date",
+                "number_of_travelers": "number of travelers",
+                "budget": "budget",
+                "currency": "budget currency"
+            }
+
+            missing_labels = ", ".join(
+                field_labels[field]
+                for field in missing_fields
+            )
+
+            data["intent"] = "clarification"
+            data["travel_request"] = None
+            data["disruption"] = None
+            data["missing_fields"] = missing_fields
+
+            data["message"] = (
+                f"Could you please provide your "
+                f"{missing_labels}?"
+            )
+
+        return data

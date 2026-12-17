@@ -1,4 +1,7 @@
 
+from json import JSONDecodeError
+from pydantic import ValidationError
+
 from agents import PlanningAgent
 from schemas import TravelRequest, Itinerary
 
@@ -20,6 +23,13 @@ class PlanningPipeline:
 
         current_request = travel_request.model_copy(deep=True)
 
+        original_requirements = (
+            travel_request.additional_requirements or ""
+        )
+
+        itinerary = None
+        validation = None
+
         for attempt in range(1, self.max_attempts + 1):
 
             print(
@@ -28,12 +38,39 @@ class PlanningPipeline:
             )
 
             # Step 1: Generate itinerary
-            itinerary = self.planning_agent.generate_itinerary(
-                current_request
-            )
+            try:
+
+                candidate = (
+                    self.planning_agent.generate_itinerary(
+                        current_request
+                    )
+                )
+
+            except (ValidationError, JSONDecodeError) as error:
+
+                print(f"Planning output error: {error}")
+
+                if attempt == self.max_attempts:
+                    if itinerary is None:
+                        raise
+                    break
+
+                current_request = travel_request.model_copy(
+                    update={
+                        "additional_requirements": (
+                            original_requirements
+                            + "\n\nCorrect the following output errors:\n"
+                            + str(error)
+                            + "\nReturn valid JSON matching "
+                            + "the required itinerary schema."
+                        )
+                    }
+                )
+
+                continue
 
             # Step 2: Optimize schedule
-            itinerary = optimize_itinerary(itinerary)
+            itinerary = optimize_itinerary(candidate)
 
             # Step 3: Validate itinerary
             validation = validate_itinerary(
@@ -50,9 +87,11 @@ class PlanningPipeline:
                 "budget",
                 "currency"
             ]:
+
                 if getattr(itinerary, field) != getattr(
                     travel_request, field
                 ):
+
                     validation["errors"].append(
                         f"Request mismatch: {field}."
                     )
@@ -70,14 +109,15 @@ class PlanningPipeline:
                 }
 
             # Step 5: Prepare correction instructions
+            print(
+                "Planning constraint errors:",
+                validation["errors"]
+            )
+
             if attempt < self.max_attempts:
 
                 errors = "\n".join(
                     validation["errors"]
-                )
-
-                original_requirements = (
-                    travel_request.additional_requirements or ""
                 )
 
                 current_request = travel_request.model_copy(
@@ -91,7 +131,7 @@ class PlanningPipeline:
                     }
                 )
 
-        # Return the final draft if validation fails
+        # Return the last available draft
         return {
             "success": False,
             "itinerary": itinerary,

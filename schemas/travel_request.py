@@ -1,7 +1,7 @@
 
 from datetime import date
 from pydantic import BaseModel, Field, model_validator
-
+from pydantic import field_validator
 from schemas.reservation import Reservation
 
 
@@ -30,6 +30,19 @@ class TravelRequest(BaseModel):
     )
 
     additional_requirements: str | None = None
+
+    @field_validator(
+        "interests",
+        "preferred_transportation",
+        "reservations",
+        mode="before"
+    )
+    @classmethod
+    def normalize_lists(cls, value):
+        if value is None:
+            return []
+
+        return value
 
     @property
     def duration_days(self) -> int:

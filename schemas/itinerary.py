@@ -2,8 +2,12 @@ from datetime import date, time
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, model_validator
-
+from pydantic import (
+    BaseModel,
+    Field,
+    model_validator,
+    field_validator
+)
 
 class Activity(BaseModel):
 
@@ -47,6 +51,32 @@ class Activity(BaseModel):
                 "End time must be after start time."
             )
         return self
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def normalize_category(cls, value):
+
+        if not isinstance(value, str):
+            return value
+
+        value = value.strip().lower()
+
+        aliases = {
+            "culture": "sightseeing",
+            "cultural": "sightseeing",
+            "history": "sightseeing",
+            "photography": "sightseeing",
+            "museum": "sightseeing",
+            "religious": "sightseeing",
+            "restaurant": "food",
+            "cafe": "food",
+            "dining": "food",
+            "transport": "transportation",
+            "hotel": "accommodation",
+            "leisure": "relaxation"
+        }
+
+        return aliases.get(value, value)
 
 
 class DayPlan(BaseModel):
